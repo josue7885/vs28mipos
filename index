@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POS V28 - PANEL ADMIN MAESTRO</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        :root { --primary: #6366f1; --accent: #10b981; --danger: #ef4444; --dark: #1e293b; --bg: #f1f5f9; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+        body { background-color: var(--bg); padding-bottom: 90px; }
+        nav { background: var(--dark); color: white; display: flex; justify-content: space-around; padding: 10px 0; position: fixed; bottom: 0; width: 100%; z-index: 2000; }
+        nav div { cursor: pointer; text-align: center; font-size: 0.7rem; opacity: 0.6; flex: 1; }
+        nav div.active-nav { opacity: 1; color: var(--primary); }
+        nav i { display: block; font-size: 24px; }
+        .container { padding: 15px; max-width: 1000px; margin: auto; }
+        .card { background: white; padding: 15px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 15px; }
+        .hidden { display: none !important; }
+        input, select { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; }
+        .btn { padding: 12px; border-radius: 10px; border: none; color: white; font-weight: bold; cursor: pointer; width: 100%; margin-top: 5px; }
+        .btn-primary { background: var(--primary); }
+        .btn-danger { background: var(--danger); }
+        .btn-accent { background: var(--accent); }
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .modal { background: white; padding: 25px; border-radius: 20px; width: 100%; max-width: 400px; }
+        .grid-prods { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+        .prod-card { background: white; border: 1px solid #eee; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; }
+        .badge { padding: 4px 8px; border-radius: 5px; font-size: 0.7rem; font-weight: bold; }
+        .badge-admin { background: #fee2e2; color: #b91c1c; }
+        .badge-staff { background: #dcfce7; color: #15803d; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen" class="overlay">
+        <div class="modal" style="text-align: center;">
+            <h2 style="color:var(--primary)">SISTEMA POS V28</h2>
+            <input type="text" id="lCod" placeholder="ID de Usuario">
+            <input type="password" id="lPin" placeholder="PIN de Seguridad">
+            <button class="btn btn-primary" onclick="login()">ENTRAR</button>
+        </div>
+    </div>
+
+    <nav id="main-nav" class="hidden">
+        <div id="n-venta" onclick="show('venta')"><i class="material-icons">shopping_cart</i>Venta</div>
+        <div id="n-mesas" onclick="show('mesas')"><i class="material-icons">table_restaurant</i>Mesas</div>
+        <div id="n-reportes" onclick="show('reportes')"><i class="material-icons">analytics</i>Cortes</div>
+        <div id="n-menu" onclick="show('menu')"><i class="material-icons">inventory_2</i>Inventario</div>
+        <div id="n-staff" onclick="show('staff')"><i class="material-icons">people</i>Staff</div>
+        <div onclick="location.reload()"><i class="material-icons">logout</i></div>
+    </nav>
+
+    <div class="container">
+        <div id="user-info" class="hidden" style="display:flex; justify-content:space-between; margin-bottom:10px;">
+            <div><b id="lbl-u"></b> <span id="lbl-badge" class="badge"></span></div>
+            <button onclick="abrirModalPin()" style="border:none; background:none; color:var(--primary); cursor:pointer;">Cambiar mi PIN</button>
+        </div>
+
+        <section id="sec-venta" class="hidden">
+            <input type="text" id="mesaNom" placeholder="Nombre de Mesa / Cliente">
+            <div id="catBar" style="display:flex; gap:5px; overflow-x:auto; padding:10px 0;"></div>
+            <div id="grid-prods" class="grid-prods"></div>
+            <div class="card" style="margin-top:15px; border-top: 5px solid var(--primary);">
+                <div id="carritoItems"></div>
+                <h2 style="text-align:right">Total: $<span id="total-val">0.00</span></h2>
+                <div id="box-acciones" style="display:flex; gap:10px;"></div>
+            </div>
+        </section>
+
+        <section id="sec-mesas" class="hidden">
+            <h3>Mesas y Cuentas Activas</h3>
+            <div id="grid-mesas" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px;"></div>
+        </section>
+
+        <section id="sec-menu" class="hidden">
+            <div class="card">
+                <h4>Nueva Categoría</h4>
+                <div style="display:flex; gap:10px;">
+                    <input type="text" id="nuevaCatNom" placeholder="Ej: Bebidas">
+                    <button class="btn btn-accent" style="width:100px" onclick="agregarCategoria()">AÑADIR</button>
+                </div>
+            </div>
+            <div class="card">
+                <h4>Producto (Crear/Modificar)</h4>
+                <input type="text" id="mNom" placeholder="Nombre del Producto">
+                <input type="number" id="mPre" step="0.01" placeholder="Precio $">
+                <select id="mCatSeleccion"></select>
+                <button class="btn btn-primary" onclick="guardarMenu()">GUARDAR CAMBIOS</button>
+            </div>
+            <div id="lista-menu"></div>
+        </section>
+
+        <section id="sec-staff" class="hidden">
+            <div id="admin-staff-panel" class="card hidden">
+                <h4>Registrar Nuevo Empleado</h4>
+                <input type="text" id="sCod" placeholder="ID Nuevo (Ej: 1010)">
+                <input type="text" id="sNom" placeholder="Nombre Completo">
+                <input type="text" id="sPin" placeholder="PIN Inicial">
+                <select id="sRol">
+                    <option value="Mesero">Mesero (Nivel 1)</option>
+                    <option value="Cajero">Cajero (Nivel 2)</option>
+                    <option value="ADMIN">ADMIN (Nivel 3)</option>
+                </select>
+                <button class="btn btn-primary" onclick="guardarStaff()">REGISTRAR USUARIO</button>
+            </div>
+            
+            <div class="card">
+                <h4>Control Maestro de Cuentas</h4>
+                <div id="tabla-staff-container" style="overflow-x:auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Nombre</th>
+                                <th>Rol</th>
+                                <th>PIN Actual</th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="body-staff-maestro"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="sec-reportes" class="hidden">
+            <div id="rep-admin" class="card hidden">
+                <h4>Auditoría de Caja</h4>
+                <button class="btn btn-primary" onclick="preCorte('CORTE_X')">CORTE X (PARCIAL)</button>
+                <button class="btn btn-danger" onclick="preCorte('CORTE_Z')">CORTE Z (CIERRE)</button>
+            </div>
+            <button class="btn btn-accent" onclick="reporteMix()">REPORTE MIX 100%</button>
+            <button class="btn btn-accent" style="margin-top:10px" onclick="reportePopularidad()">RANKING PRODUCTOS</button>
+        </section>
+    </div>
+
+    <div id="modal-pin" class="overlay hidden">
+        <div class="modal">
+            <h3>Cambiar mi PIN Personal</h3>
+            <input type="password" id="pAct" placeholder="PIN Actual">
+            <input type="password" id="pNvo" placeholder="Nuevo PIN">
+            <button class="btn btn-primary" onclick="cambiarPinPropio()">CONFIRMAR</button>
+            <button class="btn btn-danger" onclick="cerrarModal('modal-pin')">CERRAR</button>
+        </div>
+    </div>
+
+    <div id="cobro-modal" class="overlay hidden">
+        <div class="modal">
+            <h3>Cierre de Cuenta</h3>
+            <input type="number" id="cEfe" placeholder="Efectivo $">
+            <input type="number" id="cTar" placeholder="Tarjeta $">
+            <button class="btn btn-accent" onclick="ejecutarCobro()">PAGAR</button>
+            <button class="btn btn-danger" onclick="cerrarModal('cobro-modal')">CANCELAR</button>
+        </div>
+    </div>
+
+    <div id="corte-modal" class="overlay hidden">
+        <div class="modal">
+            <h3 id="txtCorte">Balance de Auditoría</h3>
+            <input type="number" id="fEfe" placeholder="Efectivo en Caja">
+            <input type="number" id="fTar" placeholder="Vouchers Tarjeta">
+            <input type="number" id="fGas" placeholder="Gastos / Salidas">
+            <button class="btn btn-primary" onclick="procesarCorte()">GENERAR PDF</button>
+            <button class="btn btn-danger" onclick="cerrarModal('corte-modal')">VOLVER</button>
+        </div>
+    </div>
+
+    <script>
+        let db_cats = JSON.parse(localStorage.getItem('v28_cats')) || ["Comida", "Bebida"];
+        let db_menu = JSON.parse(localStorage.getItem('v28_menu')) || [{id:1, nom:"Pupusas", pre:1.00, cat:"Comida"}];
+        let db_staff = JSON.parse(localStorage.getItem('v28_staff')) || [{codigo:"0001", nombre:"Administrador", pin:"1234", rol:"ADMIN"}];
+        let db_ventas = JSON.parse(localStorage.getItem('v28_ventas')) || [];
+        let db_mesas = JSON.parse(localStorage.getItem('v28_mesas')) || [];
+
+        let user = null; let cart = []; let catActual = 'Todos'; let tCorte = '';
+
+        function login() {
+            const u = db_staff.find(x => x.codigo === document.getElementById('lCod').value && x.pin === document.getElementById('lPin').value);
+            if(u) {
+                user = u;
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('main-nav').classList.remove('hidden');
+                document.getElementById('user-info').classList.remove('hidden');
+                document.getElementById('lbl-u').innerText = u.nombre;
+                const b = document.getElementById('lbl-badge');
+                b.innerText = u.rol;
+                b.className = `badge ${u.rol==='ADMIN'?'badge-admin':'badge-staff'}`;
+                aplicarNivelesSeguridad();
+                show('venta');
+            } else alert("Acceso denegado.");
+        }
+
+        function aplicarNivelesSeguridad() {
+            const lvl = user.rol === 'ADMIN' ? 3 : (user.rol === 'Cajero' ? 2 : 1);
+            document.getElementById('n-menu').className = lvl >= 3 ? '' : 'hidden';
+            document.getElementById('admin-staff-panel').className = lvl >= 3 ? 'card' : 'hidden';
+            document.getElementById('rep-admin').className = lvl >= 2 ? 'card' : 'hidden';
+            
+            const box = document.getElementById('box-acciones');
+            box.innerHTML = `<button class="btn btn-accent" onclick="enviarCocina()">A COCINA</button>`;
+            if(lvl >= 2) box.innerHTML += `<button class="btn btn-primary" onclick="abrirCobro()">COBRAR</button>`;
+        }
+
+        function abrirModalPin() { document.getElementById('modal-pin').classList.remove('hidden'); }
+        function cambiarPinPropio() {
+            const act = document.getElementById('pAct').value;
+            const nvo = document.getElementById('pNvo').value;
+            if(user.pin !== act) return alert("PIN incorrecto");
+            db_staff.find(u => u.codigo === user.codigo).pin = nvo;
+            user.pin = nvo; save(); alert("PIN actualizado"); cerrarModal('modal-pin');
+        }
+
+        // GESTIÓN MAESTRA DE STAFF
+        function guardarStaff() {
+            const c = document.getElementById('sCod').value, n = document.getElementById('sNom').value, p = document.getElementById('sPin').value, r = document.getElementById('sRol').value;
+            if(!c || !n || !p) return alert("Complete los datos");
+            if(db_staff.some(x => x.codigo === c)) return alert("El ID ya existe");
+            db_staff.push({codigo:c, nombre:n, pin:p, rol:r});
+            save(); renderStaff();
+            document.getElementById('sCod').value = ""; document.getElementById('sNom').value = ""; document.getElementById('sPin').value = "";
+        }
+
+        function renderStaff() {
+            const esAdmin = user.rol === 'ADMIN';
+            const body = document.getElementById('body-staff-maestro');
+            body.innerHTML = db_staff.map(u => `
+                <tr>
+                    <td><b>${u.codigo}</b></td>
+                    <td>${u.nombre}</td>
+                    <td><span class="badge ${u.rol==='ADMIN'?'badge-admin':'badge-staff'}">${u.rol}</span></td>
+                    <td>
+                        <input type="text" value="${u.pin}" 
+                        ${esAdmin ? '' : 'disabled'} 
+                        style="width:70px; padding:5px; margin:0;" 
+                        onchange="adminCambiarPin('${u.codigo}', this.value)">
+                    </td>
+                    <td>
+                        ${(esAdmin && u.codigo !== '0001') ? `<i class="material-icons" style="color:red; cursor:pointer;" onclick="delStaff('${u.codigo}')">delete</i>` : '--'}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function adminCambiarPin(cod, nvo) {
+            const u = db_staff.find(x => x.codigo === cod);
+            if(u) { u.pin = nvo; save(); }
+        }
+
+        function delStaff(cod) {
+            if(confirm("¿Eliminar este usuario?")) {
+                db_staff = db_staff.filter(x => x.codigo !== cod);
+                save(); renderStaff();
+            }
+        }
+
+        // LÓGICA DE VENTA Y BLOQUEO
+        function show(id) {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`sec-${id}`).classList.remove('hidden');
+            document.querySelectorAll('nav div').forEach(d => d.classList.remove('active-nav'));
+            document.getElementById(`n-${id}`).classList.add('active-nav');
+            if(id==='venta') renderVenta(); if(id==='menu') renderInv(); if(id==='staff') renderStaff(); if(id==='mesas') renderMesas();
+        }
+
+        function renderVenta() {
+            const barra = document.getElementById('catBar');
+            barra.innerHTML = ['Todos', ...db_cats].map(c => `<button class="btn" style="width:auto; padding:5px 15px; background:${catActual===c?'var(--primary)':'#ccc'}" onclick="setCat('${c}')">${c}</button>`).join('');
+            const fil = catActual === 'Todos' ? db_menu : db_menu.filter(p => p.cat === catActual);
+            document.getElementById('grid-prods').innerHTML = fil.map(p => `<div class="prod-card" onclick="addToCart(${p.id})"><b>${p.nom}</b><br>$${p.pre.toFixed(2)}</div>`).join('');
+        }
+
+        function addToCart(id) {
+            const p = db_menu.find(x => x.id === id);
+            const ex = cart.find(x => x.id === id && !x.enviado);
+            if(ex) ex.cant++; else cart.push({...p, cant: 1, enviado: false});
+            renderCart();
+        }
+
+        function renderCart() {
+            let t = 0;
+            const esAdmin = user.rol === 'ADMIN';
+            document.getElementById('carritoItems').innerHTML = cart.map((c, i) => {
+                t += (c.pre * c.cant);
+                const puedeBorrar = !c.enviado || esAdmin;
+                return `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+                    <span>${c.cant}x ${c.nom} ${c.enviado ? '✓' : ''}</span>
+                    <span>$${(c.pre*c.cant).toFixed(2)} 
+                    ${puedeBorrar ? `<i class="material-icons" style="color:red; font-size:18px; cursor:pointer" onclick="delItem(${i})">cancel</i>` : ''}
+                    </span>
+                </div>`;
+            }).join('');
+            document.getElementById('total-val').innerText = t.toFixed(2);
+        }
+
+        function delItem(i) { cart.splice(i, 1); renderCart(); }
+        function setCat(c) { catActual = c; renderVenta(); }
+
+        function enviarCocina() {
+            const m = document.getElementById('mesaNom').value.trim();
+            if(!m || cart.length === 0) return alert("Indique mesa y productos");
+            cart.forEach(it => it.enviado = true);
+            const idx = db_mesas.findIndex(x => x.nombre === m);
+            const data = {id:Date.now(), nombre:m, mesero:user.nombre, items:[...cart], total:parseFloat(document.getElementById('total-val').innerText)};
+            if(idx > -1) db_mesas[idx] = data; else db_mesas.push(data);
+            save(); cart = []; renderCart(); document.getElementById('mesaNom').value = ""; alert("Comanda enviada.");
+        }
+
+        function renderMesas() {
+            document.getElementById('grid-mesas').innerHTML = db_mesas.map(m => `
+                <div class="card" style="border-left: 5px solid var(--accent);">
+                    <b>${m.nombre}</b><br><small>Atiende: ${m.mesero}</small><h3>$${m.total.toFixed(2)}</h3>
+                    <button class="btn btn-primary" style="padding:5px;" onclick="abrirMesa(${m.id})">ABRIR</button>
+                    ${user.rol === 'ADMIN' ? `<button class="btn btn-danger" style="padding:5px;" onclick="anularMesa(${m.id})">ANULAR</button>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function abrirMesa(id) {
+            const m = db_mesas.find(x => x.id === id);
+            cart = JSON.parse(JSON.stringify(m.items));
+            document.getElementById('mesaNom').value = m.nombre;
+            show('venta'); renderCart();
+        }
+
+        function anularMesa(id) { if(confirm("¿Anular?")) { db_mesas = db_mesas.filter(x => x.id !== id); save(); renderMesas(); } }
+
+        // INVENTARIO
+        function agregarCategoria() {
+            const n = document.getElementById('nuevaCatNom').value.trim();
+            if(n && !db_cats.includes(n)) { db_cats.push(n); save(); renderInv(); document.getElementById('nuevaCatNom').value=""; }
+        }
+
+        function guardarMenu() {
+            const n = document.getElementById('mNom').value.trim(), p = parseFloat(document.getElementById('mPre').value), c = document.getElementById('mCatSeleccion').value;
+            if(!n || isNaN(p)) return;
+            const ex = db_menu.find(x => x.nom.toLowerCase() === n.toLowerCase());
+            if(ex) { ex.pre = p; ex.cat = c; } else { db_menu.push({id:Date.now(), nom:n, pre:p, cat:c}); }
+            save(); renderInv();
+        }
+
+        function renderInv() {
+            document.getElementById('mCatSeleccion').innerHTML = db_cats.map(c => `<option value="${c}">${c}</option>`).join('');
+            document.getElementById('lista-menu').innerHTML = db_menu.map(p => `<div class="card" style="display:flex; justify-content:space-between"><span><b>${p.nom}</b> - $${p.pre.toFixed(2)}</span><i class="material-icons" style="color:red; cursor:pointer;" onclick="delM(${p.id})">delete</i></div>`).join('');
+        }
+        function delM(id) { if(confirm("¿Eliminar?")) { db_menu = db_menu.filter(x => x.id !== id); save(); renderInv(); } }
+
+        // COBROS Y REPORTES
+        function abrirCobro() { if(cart.length>0) document.getElementById('cobro-modal').classList.remove('hidden'); }
+        function ejecutarCobro() {
+            const m = document.getElementById('mesaNom').value || "Mostrador";
+            db_ventas.push({id:Date.now(), mesa:m, atendio:user.nombre, cobro:user.nombre, total:parseFloat(document.getElementById('total-val').innerText), items:[...cart]});
+            db_mesas = db_mesas.filter(x => x.nombre !== m);
+            save(); cart=[]; renderCart(); document.getElementById('mesaNom').value=""; cerrarModal('cobro-modal'); alert("Venta Exitosa");
+        }
+
+        function preCorte(tipo) { tCorte = tipo; document.getElementById('corte-modal').classList.remove('hidden'); }
+        function procesarCorte() {
+            const { jsPDF } = window.jspdf; const doc = new jsPDF();
+            const fe = parseFloat(document.getElementById('fEfe').value)||0, ft = parseFloat(document.getElementById('fTar').value)||0, fg = parseFloat(document.getElementById('fGas').value)||0;
+            const misV = db_ventas.filter(v => v.cobro === user.nombre), totalSis = misV.reduce((a,b)=>a+b.total,0);
+            const totalReal = (fe + ft) - fg, dif = totalReal - totalSis;
+
+            doc.text(`CORTE ${tCorte} - RESPONSABLE: ${user.nombre}`, 10, 20);
+            doc.text(`Venta Sistema: $${totalSis.toFixed(2)}`, 10, 40);
+            doc.text(`Físico Total: $${totalReal.toFixed(2)}`, 10, 50);
+            doc.text(`Diferencia: $${dif.toFixed(2)}`, 10, 65);
+            doc.save(`Corte_${user.nombre}.pdf`);
+
+            if(tCorte === 'CORTE_Z') { db_ventas = db_ventas.filter(v => v.cobro !== user.nombre); save(); }
+            cerrarModal('corte-modal');
+        }
+
+        function reporteMix() {
+            const { jsPDF } = window.jspdf; const doc = new jsPDF();
+            const misV = db_ventas.filter(v => v.atendio === user.nombre);
+            const tot = misV.reduce((a,b)=>a+b.total,0);
+            let m = {}; misV.forEach(v => v.items.forEach(i => m[i.nom] = (m[i.nom]||0) + (i.pre*i.cant)));
+            const rows = Object.keys(m).map(k => [k, `$${m[k].toFixed(2)}`, `${((m[k]/tot)*100).toFixed(1)}%`]);
+            doc.autoTable({ head: [['Producto', 'Venta $', '%']], body: rows });
+            doc.save("Mix.pdf");
+        }
+
+        function reportePopularidad() {
+            const { jsPDF } = window.jspdf; const doc = new jsPDF();
+            let pop = {}; db_ventas.forEach(v => v.items.forEach(i => { if(!pop[i.nom]) pop[i.nom]={c:0, t:0}; pop[i.nom].c+=i.cant; pop[i.nom].t+=(i.cant*i.pre); }));
+            const list = Object.keys(pop).map(k => ({n:k, ...pop[k]})).sort((a,b)=>b.c-a.c);
+            doc.autoTable({ head: [['#', 'Producto', 'Cant', 'Total']], body: list.map((l,i)=>[i+1, l.n, l.c, `$${l.t.toFixed(2)}`]) });
+            doc.save("Popularidad.pdf");
+        }
+
+        function save() { 
+            localStorage.setItem('v28_cats', JSON.stringify(db_cats)); localStorage.setItem('v28_menu', JSON.stringify(db_menu));
+            localStorage.setItem('v28_staff', JSON.stringify(db_staff)); localStorage.setItem('v28_ventas', JSON.stringify(db_ventas));
+            localStorage.setItem('v28_mesas', JSON.stringify(db_mesas));
+        }
+        function cerrarModal(id) { document.getElementById(id).classList.add('hidden'); }
+    </script>
+</body>
+</html>
